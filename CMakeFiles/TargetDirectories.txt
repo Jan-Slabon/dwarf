@@ -1,6 +1,0 @@
-/mnt/c/Users/slabj/Desktop/projects/dwarf/CMakeFiles/DWARF_exec.dir
-/mnt/c/Users/slabj/Desktop/projects/dwarf/CMakeFiles/edit_cache.dir
-/mnt/c/Users/slabj/Desktop/projects/dwarf/CMakeFiles/rebuild_cache.dir
-/mnt/c/Users/slabj/Desktop/projects/dwarf/src/CMakeFiles/SRC.dir
-/mnt/c/Users/slabj/Desktop/projects/dwarf/src/CMakeFiles/edit_cache.dir
-/mnt/c/Users/slabj/Desktop/projects/dwarf/src/CMakeFiles/rebuild_cache.dir

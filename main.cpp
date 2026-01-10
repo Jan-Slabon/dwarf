@@ -1,30 +1,50 @@
-#include <stdio.h>
-#include "src/hello_world.h"
-#include <gmsh.h>
+#include "gmsh/ConditionalCallback.hpp"
+#include "gmsh/Displacement.hpp"
+#include "gmsh/GeoProxy.hpp"
+
+class GmshTestCallback : public ConditionalCallback {
+public:
+    GmshTestCallback() {}
+    bool checkCondition(std::vector<std::string> action) override {
+        return !action.empty() && action[0] == "compute";
+    }
+
+    void executeAction(GeoProxy& geoProxy) override {
+        printf("Computing...\n");
+        Displacement displacement{geoProxy};
+        auto [coords, nodeTags] = geoProxy.getNodes();
+        std::vector<std::vector<double>> result{nodeTags.size()};
+        for (std::size_t i = 0; i < nodeTags.size(); i++) {
+            double x = coords[3*i];
+            double y = coords[3*i + 1];
+            double z = coords[3*i + 2];
+
+            result[i] = {x*x, y, z};
+        }
+
+        std::vector<std::vector<double>> interated_result(result.size());
+        for(int step = 0; step < 10; step++)
+        {
+            for(int j = 0; j < result.size(); j++)
+            {
+                interated_result[j] = {result[j][0]*(step+1)/10.0 - result[j][0], 0, 0};
+            }
+            displacement.drawDisplacement(interated_result, nodeTags);
+        }
+    }
+};
+
 int main()
 {
-    gmsh::initialize();
-    gmsh::model::add("Introduction");
-    int p1 = gmsh::model::geo::addPoint(0, 0, 0, 1e-2);
-    int p2 = gmsh::model::geo::addPoint(1, 0, 0, 1e-2);
-    int p3 = gmsh::model::geo::addPoint(1, 1, 0, 1e-2);
-    int p4 = gmsh::model::geo::addPoint(0, 1, 0, 1e-2);
+    GeoProxy geoProxy{};
+    Displacement displacement{geoProxy};
+    Displacement dispRef{geoProxy};
+    geoProxy.drawRectangle();
 
-    int l1 = gmsh::model::geo::addLine(p1, p2);
-    int l2 = gmsh::model::geo::addLine(p2, p3);
-    int l3 = gmsh::model::geo::addLine(p3, p4);
-    int l4 = gmsh::model::geo::addLine(p4, p1);
+    GmshTestCallback callback{};
 
-    int loop = gmsh::model::geo::addCurveLoop({l1, l2, l3, l4});
-    int sufrace = gmsh::model::geo::addPlaneSurface({loop});
+    geoProxy.addCallback(&callback);
 
-    gmsh::model::geo::synchronize();
-
-    gmsh::model::mesh::generate(2);
-
-    gmsh::fltk::run();
-    gmsh::finalize();
-
-
+    geoProxy.startEventLoop();
     return 0;
 }

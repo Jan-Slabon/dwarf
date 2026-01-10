@@ -1,0 +1,33 @@
+#ifndef GEO_PROXY_HPP
+#define GEO_PROXY_HPP
+
+#include <vector>
+#include "ConditionalCallback.hpp"
+#include <memory>
+
+class GeoProxy {
+public:
+    class PostView {
+    public:
+        int viewTag;
+        int step = 0;
+        PostView(std::string name);
+
+        void drawFieldAsDeformation(const std::vector<std::size_t>& nodeTags,
+                                const std::vector<std::vector<double>>& displacements);
+    };
+    GeoProxy();
+    ~GeoProxy();
+    void addCallback(ConditionalCallback* callback);
+    void startEventLoop();
+    std::pair<std::vector<double>,std::vector<std::size_t>> getNodes() const;
+    std::vector<double> getElements() const;
+    PostView& addView(const std::string& name);
+    void drawRectangle() const;
+
+    private:
+    std::vector<PostView> views{};
+    std::vector<std::unique_ptr<ConditionalCallback>> callbacks{};
+
+};
+#endif // GEO_PROXY_HPP
