@@ -4,6 +4,7 @@
 #include <vector>
 #include "ConditionalCallback.hpp"
 #include <memory>
+#include "ElementsDB.hpp"
 
 class GeoProxy {
 public:
@@ -21,13 +22,13 @@ public:
     void addCallback(ConditionalCallback* callback);
     void startEventLoop();
     std::pair<std::vector<double>,std::vector<std::size_t>> getNodes() const;
-    std::vector<double> getElements() const;
+    ElementsDB& getElements() const;
     PostView& addView(const std::string& name);
     void drawRectangle() const;
 
     private:
-    std::vector<PostView> views{};
-    std::vector<std::unique_ptr<ConditionalCallback>> callbacks{};
-
+    inline static std::vector<PostView> views{};
+    inline static std::vector<std::unique_ptr<ConditionalCallback>> callbacks{};
+    inline static ElementsDB elementsDB{};
 };
 #endif // GEO_PROXY_HPP
