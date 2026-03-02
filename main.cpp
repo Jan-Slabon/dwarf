@@ -27,7 +27,8 @@ public:
         for(auto face : faces)
         {
             Element<2,1> el(face);
-            scalarFieldsOverFaces.push_back(ScalarField(el, {1.0, 1.0, 1.0}));
+            scalarFieldsOverFaces.push_back(ScalarField({ScalarFunction{el, {1.0}}, ScalarFunction{el, {1.0}},
+                                            ScalarFunction{el, {1.0}}}));
         }
         printf("Functions constructed.\n");
         Function scalarFunction(scalarFieldsOverFaces, elements.getNodes().size(), 1);

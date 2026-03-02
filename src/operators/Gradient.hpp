@@ -4,6 +4,7 @@
 #include "function/Element.hpp"
 #include "function/Image.hpp"
 #include "mesh/Simplex.hpp"
+#include <algorithm>
 
 template<int DIMENSION, int DEGREE>
 class Gradient {
@@ -59,7 +60,7 @@ private:
     }
 public:
     static VectorField<DIMENSION, DIMENSION, DEGREE - 1> apply(const ScalarField<1 ,DIMENSION, DEGREE>& scalarField) {
-       Simplex<DIMENSION> simplex = scalarField.element.simplex;
+       Simplex<DIMENSION> simplex = scalarField.element().simplex;
        auto vertices = simplex.vertices;
 
        std::array<std::array<double, DIMENSION>, DIMENSION + 1> gradPerNode;
@@ -68,9 +69,17 @@ public:
            gradPerNode[i] = calculateGradForNode(vertices, i);
        }
 
-         // underlying Element for the resulting field has degree (DEGREE - 1)
-         Element<DIMENSION, DEGREE - 1> underlyingElement(scalarField.element.simplex);
-         return VectorField<DIMENSION, DIMENSION, DEGREE - 1>(underlyingElement, gradPerNode);
+        // underlying Element for the resulting field has degree (DEGREE - 1)
+        Element<DIMENSION, DEGREE - 1> underlyingElement(scalarField.element().simplex);
+        std::array<std::array<ScalarFunction<DIMENSION, DEGREE - 1>, DIMENSION>, DIMENSION + 1> gradPerNodeFunctions;
+        std::transform(gradPerNode.begin(), gradPerNode.end(), gradPerNodeFunctions.begin(), [underlyingElement](const std::array<double, DIMENSION>& grad) {
+            std::array<ScalarFunction<DIMENSION, DEGREE - 1>, DIMENSION> gradFunctions;
+            std::transform(grad.begin(), grad.end(), gradFunctions.begin(), [underlyingElement](double value) {
+                return ScalarFunction<DIMENSION, DEGREE - 1>(underlyingElement, std::array<double, 1>{value});
+            });
+            return gradFunctions;
+        });
+        return VectorField<DIMENSION, DIMENSION, DEGREE - 1>(gradPerNodeFunctions);
     }
     
 };

@@ -8,7 +8,7 @@ At first we only define it for functions constant over the elements (degree 0).
 template<>
 std::array<std::array<double, 2 + 1>, 2 + 1> scalarProduct(const VectorField<2, 2, 0>& v1, const VectorField<2, 2, 0>& v2) {
     std::array<std::array<double, 2 + 1>, 2 + 1> result;
-    auto& simplex = v1.element.simplex;
+    const auto& simplex = v1.element().simplex;
     for (int i = 0; i < 2 + 1; ++i) {
         for(int j = 0; j < 2 + 1; ++j)
         {

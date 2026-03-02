@@ -175,7 +175,6 @@ std::vector<Simplex<DIM>> ElementsToSimplex(
 )
 {
     std::vector<Simplex<DIM>> simplices;
-    printf("Amount of nodes: %zu\n", nodes.size());
     // TODO: This is unreadable, simplify or refactor
     for(size_t i = 0; i < elementTypes.size(); ++i) {
         int elemType = elementTypes[i];
@@ -207,20 +206,42 @@ ElementsDB& GeoProxy::getElements() const {
     std::vector<std::vector<std::size_t>> nodeTags;
 
     const auto nodes = getNodes();
-    printf("Nodes\n");
+
     gmsh::model::mesh::getElements(elementTypes, elementTags, nodeTags, 0);
     auto vertices = ElementsToSimplex0(elementTypes, elementTags, nodeTags, nodes);
-printf("verts\n");
+
     gmsh::model::mesh::getElements(elementTypes, elementTags, nodeTags, 1);
     auto edges = ElementsToSimplex<1>(elementTypes, elementTags, nodeTags, vertices);
-printf("edges\n");
+
     gmsh::model::mesh::getElements(elementTypes, elementTags, nodeTags, 2);
     auto faces = ElementsToSimplex<2>(elementTypes, elementTags, nodeTags, vertices);
-printf("faces\n");
 
     gmsh::model::mesh::getElements(elementTypes, elementTags, nodeTags, 3);
     auto volumes = ElementsToSimplex<3>(elementTypes, elementTags, nodeTags, vertices);
-printf("volumes\n");
+
+    // TODO: Use the below code to add boundary logic into elements constgruction.
+    // 2. Get the curves inside this group
+    std::vector<int> curveTags;
+    gmsh::model::getEntitiesForPhysicalGroup(1, 1, curveTags);
+    for (int cTag : curveTags) {
+        std::vector<int> elemTypes;
+        std::vector<std::vector<size_t>> elemTags, nodeTags;
+        
+        // 3. Get the 1D elements (Lines) created on this curve
+        gmsh::model::mesh::getElements(elemTypes, elemTags, nodeTags, 1, cTag);
+
+        // nodeTags[0] now contains the nodes for all 1D boundary elements
+        // These nodes are SHAREDS with your 2D Triangles.
+        printf("Boundary curve tag: %d\n", cTag);
+        for(auto el : elemTags)
+        {
+            for (auto tag : el)
+            {
+                printf("Element tag: %d\n", tag);
+            }
+        }
+    }
+
     elementsDB = ElementsDB(
         std::move(vertices),
         std::move(edges),
@@ -240,7 +261,7 @@ GeoProxy::PostView& GeoProxy::addView(const std::string &name) {
 void GeoProxy::drawRectangle() const
 {
     gmsh::model::add("Rectangle");
-    double discetisation_coef = 0.1;
+    double discetisation_coef = 0.5;
     int p1 = gmsh::model::geo::addPoint(0, 0, 0, discetisation_coef);
     int p2 = gmsh::model::geo::addPoint(1, 0, 0, discetisation_coef);
     int p3 = gmsh::model::geo::addPoint(1, 1, 0, discetisation_coef);
@@ -253,6 +274,13 @@ void GeoProxy::drawRectangle() const
 
     int loop = gmsh::model::geo::addCurveLoop({l1, l2, l3, l4});
     int surface = gmsh::model::geo::addPlaneSurface({loop});
+
+    // 1. Identify your boundary tags (e.g., Curve tags 1 and 2)
+    std::vector<int> neumannBoundaryTags = {l1, l2, l3, l4};
+
+    // 2. Add the physical group
+    // Syntax: addPhysicalGroup(dimension, tags, optional_tag_id, "name")
+    int neumannID = gmsh::model::addPhysicalGroup(1, neumannBoundaryTags, -1, "Neumann2D");
 
     gmsh::model::geo::synchronize();
     gmsh::model::mesh::generate(2);

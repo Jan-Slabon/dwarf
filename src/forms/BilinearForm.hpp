@@ -30,8 +30,8 @@ class BilinearForm {
             const auto& rightValue = rightElements[i];
             //integrate(leftValue * rightValue over the element) for each basis function over element
             std::array<std::array<double, DIMENSION + 1>, DIMENSION + 1> result = scalarProduct(leftValue, rightValue);
-            auto& simplex = leftValue.element.simplex;
-            auto& globalIndices = simplex.globalIndices;
+            auto simplex = leftValue.element().simplex;
+            auto globalIndices = simplex.globalIndices;
             for (size_t i = 0; i < globalIndices.size(); i++)
             {
                 for(size_t j = 0; j < globalIndices.size(); j++)

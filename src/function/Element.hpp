@@ -10,6 +10,7 @@ template<int DIMENSION, int DEGREE>
 class Element {
 public:
     Simplex<DIMENSION> simplex;
+    Element() {}
     Element(const Simplex<DIMENSION>& simplex) : simplex(simplex) {}
 };
 
