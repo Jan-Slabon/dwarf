@@ -3,6 +3,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <unordered_map>
 #include "mesh/Simplex.hpp"
 
 // Constructor / Destructor
@@ -166,38 +167,96 @@ std::array<Simplex<DIM - 1>, DIM + 1> findChildren(
         static_assert(DIM <= 3 && DIM >= 1, "findChildren is only implemented for dimensions 1 to 3.");
     }
 }
+// Retrieve boundary element tags for a specific dimension
+std::unordered_map<std::size_t, Group> getBoundaryElementTags(int dimension) {
+    std::unordered_map<std::size_t, Group> boundaryMap;
+    
+    // Get all physical groups
+    std::vector<std::pair<int, int>> physicalGroups;
+    gmsh::model::getPhysicalGroups(physicalGroups);
+    
+    for (const auto& [dim, tag] : physicalGroups) {
+        if (dim == dimension) {
+            // Get the entities for this physical group
+            std::vector<int> entityTags;
+            gmsh::model::getEntitiesForPhysicalGroup(dim, tag, entityTags);
+            
+            // Determine the boundary condition type based on physical group properties
+            Group boundaryType = BOUNDARY_DIRICHLET; // Default to Dirichlet for now
+            
+            // Get elements on this entity
+            for (int entityTag : entityTags) {
+                std::vector<int> elemTypes;
+                std::vector<std::vector<size_t>> elemTags, nodeTags;
+                gmsh::model::mesh::getElements(elemTypes, elemTags, nodeTags, dim, entityTag);
+                
+                // Add all element tags to the boundary map
+                for (const auto& elemTagList : elemTags) {
+                    for (size_t elemTag : elemTagList) {
+                        boundaryMap[elemTag] = boundaryType;
+                    }
+                }
+            }
+        }
+    }
+    
+    return boundaryMap;
+}
+
+template<int DIM>
+void buildSimplexFromElement(
+    const std::vector<std::size_t>& elementNodeTags,
+    const std::vector<std::size_t>& elementTagList,
+    const std::vector<Simplex<0>>& nodes,
+    std::vector<Simplex<DIM>>& simplices,
+    size_t numElements,
+    size_t numNodesPerElement,
+    const std::unordered_map<std::size_t, Group>& boundaryMap)
+{
+    for (size_t j = 0; j < numElements; ++j) {
+        // Get global indices of vertices making up the simplex
+        std::array<uint32_t, DIM + 1> globalIndices;
+        std::array<Simplex<0>, DIM + 1> simplexNodes;
+        for (size_t k = 0; k < DIM + 1; ++k) {
+            size_t nodeTag = elementNodeTags[j * numNodesPerElement + k];
+            globalIndices[k] = static_cast<uint32_t>(nodeTag);
+            assert(nodes[nodeTag - 1].valid);
+            simplexNodes[k] = nodes[nodeTag - 1];
+        }
+        // Find children simplices
+        std::array<Simplex<DIM - 1>, DIM + 1> childArray = findChildren<DIM>(simplexNodes, globalIndices);
+        
+        // Determine the boundary group for this element
+        size_t elemTag = elementTagList[j];
+        Group boundaryGroup = UNDEFINED;
+        auto it = boundaryMap.find(elemTag);
+        if (it != boundaryMap.end()) {
+            boundaryGroup = it->second;
+        }
+        
+        simplices.push_back(Simplex<DIM>(childArray, boundaryGroup, globalIndices));
+    }
+}
+
 template<int DIM>
 std::vector<Simplex<DIM>> ElementsToSimplex(
     const std::vector<int>& elementTypes,
     const std::vector<std::vector<std::size_t>>& elementTags,
     const std::vector<std::vector<std::size_t>>& nodeTags,
-    const std::vector<Simplex<0>>& nodes
+    const std::vector<Simplex<0>>& nodes,
+    const std::unordered_map<std::size_t, Group>& boundaryMap
 )
 {
     std::vector<Simplex<DIM>> simplices;
-    // TODO: This is unreadable, simplify or refactor
     for(size_t i = 0; i < elementTypes.size(); ++i) {
-        int elemType = elementTypes[i];
         size_t numElements = elementTags[i].size();
         size_t numNodesPerElement = nodeTags[i].size() / numElements;
         assert(numNodesPerElement == DIM + 1); // Ensure that the element type matches the expected dimension
-        for (size_t j = 0; j < numElements; ++j) {
-            // Get global indices of vertices making up the simplex
-            std::array<uint32_t, DIM + 1> globalIndices;
-            std::array<Simplex<0>, DIM + 1> simplexNodes;
-            for (size_t k = 0; k < DIM + 1; ++k) {
-                size_t nodeTag = nodeTags[i][j * numNodesPerElement + k];
-                globalIndices[k] = static_cast<uint32_t>(nodeTag);
-                assert(nodes[nodeTag - 1].valid);
-                simplexNodes[k] = nodes[nodeTag - 1];
-            }
-            // Find children simplices
-            std::array<Simplex<DIM - 1>, DIM + 1> childArray = findChildren<DIM>(simplexNodes, globalIndices);
-            simplices.push_back(Simplex<DIM>(childArray, UNDEFINED, globalIndices));
-        }
+        buildSimplexFromElement<DIM>(nodeTags[i], elementTags[i], nodes, simplices, numElements, numNodesPerElement, boundaryMap);
     }
     return simplices;
 }
+
 
 // Elements retrieval (flatten node tag lists to vector<double> to match original signature)
 ElementsDB& GeoProxy::getElements() const {
@@ -210,37 +269,19 @@ ElementsDB& GeoProxy::getElements() const {
     gmsh::model::mesh::getElements(elementTypes, elementTags, nodeTags, 0);
     auto vertices = ElementsToSimplex0(elementTypes, elementTags, nodeTags, nodes);
 
+    // Retrieve boundary information for each dimension
+    auto boundaryMap1D = getBoundaryElementTags(1);
+    auto boundaryMap2D = getBoundaryElementTags(2);
+    auto boundaryMap3D = getBoundaryElementTags(3);
+
     gmsh::model::mesh::getElements(elementTypes, elementTags, nodeTags, 1);
-    auto edges = ElementsToSimplex<1>(elementTypes, elementTags, nodeTags, vertices);
+    auto edges = ElementsToSimplex<1>(elementTypes, elementTags, nodeTags, vertices, boundaryMap1D);
 
     gmsh::model::mesh::getElements(elementTypes, elementTags, nodeTags, 2);
-    auto faces = ElementsToSimplex<2>(elementTypes, elementTags, nodeTags, vertices);
+    auto faces = ElementsToSimplex<2>(elementTypes, elementTags, nodeTags, vertices, boundaryMap2D);
 
     gmsh::model::mesh::getElements(elementTypes, elementTags, nodeTags, 3);
-    auto volumes = ElementsToSimplex<3>(elementTypes, elementTags, nodeTags, vertices);
-
-    // TODO: Use the below code to add boundary logic into elements constgruction.
-    // 2. Get the curves inside this group
-    std::vector<int> curveTags;
-    gmsh::model::getEntitiesForPhysicalGroup(1, 1, curveTags);
-    for (int cTag : curveTags) {
-        std::vector<int> elemTypes;
-        std::vector<std::vector<size_t>> elemTags, nodeTags;
-        
-        // 3. Get the 1D elements (Lines) created on this curve
-        gmsh::model::mesh::getElements(elemTypes, elemTags, nodeTags, 1, cTag);
-
-        // nodeTags[0] now contains the nodes for all 1D boundary elements
-        // These nodes are SHAREDS with your 2D Triangles.
-        printf("Boundary curve tag: %d\n", cTag);
-        for(auto el : elemTags)
-        {
-            for (auto tag : el)
-            {
-                printf("Element tag: %d\n", tag);
-            }
-        }
-    }
+    auto volumes = ElementsToSimplex<3>(elementTypes, elementTags, nodeTags, vertices, boundaryMap3D);
 
     elementsDB = ElementsDB(
         std::move(vertices),
@@ -276,11 +317,11 @@ void GeoProxy::drawRectangle() const
     int surface = gmsh::model::geo::addPlaneSurface({loop});
 
     // 1. Identify your boundary tags (e.g., Curve tags 1 and 2)
-    std::vector<int> neumannBoundaryTags = {l1, l2, l3, l4};
+    std::vector<int> dirichletBoundaryTags = {l1, l2};
 
     // 2. Add the physical group
     // Syntax: addPhysicalGroup(dimension, tags, optional_tag_id, "name")
-    int neumannID = gmsh::model::addPhysicalGroup(1, neumannBoundaryTags, -1, "Neumann2D");
+    int dirichletID = gmsh::model::addPhysicalGroup(1, dirichletBoundaryTags, -1, "Dirichlet2D");
 
     gmsh::model::geo::synchronize();
     gmsh::model::mesh::generate(2);
